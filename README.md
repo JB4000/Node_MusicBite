@@ -14,6 +14,27 @@ npm install
 
 Create a `.env` file in `server/` that matches the entries in `.env.example`
 
+The backend is developed using Node.js v24.20.0 and the native
+`node:sqlite` module.
+
+Set the database path in `server/.env`:
+
+```env
+DATABASE_PATH=database/musicbite.db
+```
+
+Relative database paths are resolved from the `server/` directory.
+Absolute paths are also supported.
+
+Initialize the database from `server/`:
+
+```bash
+npm run create-database
+```
+
+The initialization script creates missing tables and indexes.
+It can be run repeatedly without deleting existing records.
+
 Start the server:
 
 ```bash
