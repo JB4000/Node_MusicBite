@@ -3,6 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { requireTrustedOrigin } from './middleware/requireTrustedOrigin.js';
+import sessionMiddleware from './middleware/sessionMiddleware.js';
+import { errorHandler } from './middleware/errorHandler.js';
 import authRouter from './routers/authRouter.js';
 import tracksRouter from './routers/tracksRouter.js';
 import trackSectionsRouter from './routers/trackSectionsRouter.js';
@@ -25,6 +27,8 @@ app.use('/api/auth', requireTrustedOrigin);
 app.use(express.json());
 app.use(express.static('public'));
 
+app.use(sessionMiddleware);
+
 // api
 app.use(authRouter);
 app.use(tracksRouter);
@@ -34,6 +38,7 @@ app.use(loopsRouter);
 app.use(practiceResultsRouter);
 app.use(practiceSnapshotsRouter);
 
+app.use(errorHandler);
 
 const PORT = process.env.PORT ?? 8080;
 
