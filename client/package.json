@@ -20,5 +20,8 @@
     "svelte-check": "^4.7.9",
     "typescript": "^6.0.3",
     "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "svelte-routing": "^2.13.0"
   }
 }
