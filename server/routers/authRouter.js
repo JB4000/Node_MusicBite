@@ -4,6 +4,7 @@ import { findUserByEmail, createUser } from '../database/userStore.js';
 import { signupLimiter } from '../middleware/signupLimiter.js';
 import { loginLimiter } from '../middleware/loginLimiter.js';
 import { requireAuth } from '../middleware/requireAuth.js';
+import { establishSession } from '../util/session.js';
 
 const router = Router();
 
@@ -61,12 +62,14 @@ router.post('/api/auth/signup', signupLimiter, async (req, res) => {
         });
     }
 
+    await establishSession(req, createdUser.id);
+
     return res.status(201).send({
         data: createdUser
     });
 });
 
-router.post('/api/auth/login', loginLimiter, async (req, res, next) => {
+router.post('/api/auth/login', loginLimiter, async (req, res) => {
     const { email, password } = req.body ?? {};
 
     if (typeof email !== 'string' || typeof password !== 'string') {
@@ -107,26 +110,14 @@ router.post('/api/auth/login', loginLimiter, async (req, res, next) => {
         });
     }
 
-    req.session.regenerate((error) => {
-        if (error) {
-            return next(error);
+    await establishSession(req, user.id);
+
+    return res.status(200).send({
+        data: {
+            id: user.id,
+            email: user.email,
+            createdAt: user.createdAt
         }
-
-        req.session.userId = user.id;
-
-        req.session.save((error) => {
-            if (error) {
-                return next(error);
-            }
-
-            return res.status(200).send({
-                data: {
-                    id: user.id,
-                    email: user.email,
-                    createdAt: user.createdAt
-                }
-            });
-        });
     });
 });
 
