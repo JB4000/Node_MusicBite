@@ -1,20 +1,10 @@
 <script>
     import { onMount } from 'svelte';
-    import { fetchGet } from './util/fetch.js';
+    import { authStore } from './stores/authStore.js';
+    import Library from './pages/Library/Library.svelte';
 
-    let tracks = $state([]);
-    let isLoading = $state(true);
-    let errorMessage = $state('');
-
-    onMount(async () => {
-        try {
-            const result = await fetchGet('/api/tracks');
-            tracks = result.data;
-        } catch (error) {
-            errorMessage = error.message;
-        } finally {
-            isLoading = false;
-        }
+    onMount(() => {
+        authStore.initializeAuth();
     });
 </script>
 
@@ -22,18 +12,16 @@
     <h1>MusicBite</h1>
     <p>Turn music practice into manageable bites</p>
 
-    <h2>Tracks</h2>
-
-    {#if isLoading}
-        <p>Loading tracks...</p>
-    {:else if errorMessage}
-        <p>{errorMessage}</p>
-    {:else if tracks.length === 0}
-        <p>No tracks found</p>
-    {:else}
-        {#each tracks as track (track.id)}
-            <h3>{track.title}</h3>
-            <p>{track.artist}</p>
-        {/each}
+    {#if $authStore.status === 'initializing'}
+        <p>Checking session...</p>
+    {:else if $authStore.status === 'authenticated'}
+        <Library />
+    {:else if $authStore.status === 'unauthenticated'}
+        <p>Please log in</p>
+    {:else if $authStore.status === 'error'}
+        <p>{$authStore.errorMessage}</p>
+        <button onclick={() => authStore.initializeAuth()}>
+            Retry
+        </button>
     {/if}
 </main>
