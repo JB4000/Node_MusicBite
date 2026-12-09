@@ -22,7 +22,7 @@ app.use(cors({
     credentials: true
 }));
 
-app.use('/api/auth', requireTrustedOrigin);
+app.use('/api', requireTrustedOrigin);
 
 app.use(express.json());
 app.use(express.static('public'));
