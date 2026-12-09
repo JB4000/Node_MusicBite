@@ -1,17 +1,22 @@
 <script>
-    import { onMount } from 'svelte';
-    import { fetchGet } from '../../util/fetch.js';
+    import { onMount } from "svelte";
+    import { fetchGet } from "../../util/fetch.js";
+    import { authStore } from "../../stores/authStore.js";
 
     let tracks = $state([]);
     let isLoading = $state(true);
-    let errorMessage = $state('');
+    let errorMessage = $state("");
 
     onMount(async () => {
         try {
-            const result = await fetchGet('/api/tracks');
+            const result = await fetchGet("/api/tracks");
             tracks = result.data;
         } catch (error) {
-            errorMessage = error.message;
+            if (error.status === 401) {
+                authStore.setUnauthenticated();
+            } else {
+                errorMessage = error.message;
+            }
         } finally {
             isLoading = false;
         }

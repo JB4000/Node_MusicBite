@@ -77,7 +77,8 @@ function createAuthStore() {
         initializeAuth,
         login,
         signup,
-        logout
+        logout,
+        setUnauthenticated
     };
 }
 
