@@ -5,10 +5,14 @@ import { requireTrackOwnership } from '../middleware/requireTrackOwnership.js';
 import { audioUpload } from '../middleware/audioUpload.js';
 import {
     findTracksByUserId,
-    createTrack
+    createTrack,
+    findTrackStorageByIdAndUserId
 } from '../database/trackStore.js';
 import { readAudioMetadata } from '../util/audioMetadata.js';
-import { deleteAudioFile } from '../util/audioStorage.js';
+import {
+    deleteAudioFile,
+    getAudioFilePath
+} from '../util/audioStorage.js';
 
 const router = Router();
 
@@ -46,10 +50,12 @@ function validateTrackFields(body, originalFilename) {
 router.get('/api/tracks', requireAuth, (req, res) => {
     const tracks = findTracksByUserId(req.user.id);
 
+    res.set('Cache-Control', 'no-store');
     res.send({ data: tracks });
 });
 
 router.get('/api/tracks/:id', requireAuth, requireTrackOwnership, (req, res) => {
+    res.set('Cache-Control', 'no-store');
     res.send({ data: req.track });
 });
 
@@ -57,8 +63,32 @@ router.get('/api/tracks/:id/loops', requireAuth, requireTrackOwnership, (req, re
     res.status(501).send({ errorMessage: 'Not implemented yet' });
 });
 
-router.get('/api/tracks/:id/audio', requireAuth, requireTrackOwnership, (req, res) => {
-    res.status(501).send({ errorMessage: 'Not implemented yet' });
+router.get('/api/tracks/:id/audio', requireAuth, requireTrackOwnership, (req, res, next) => {
+    const trackStorage = findTrackStorageByIdAndUserId(
+        req.track.id,
+        req.user.id
+    );
+
+    if (!trackStorage) {
+        return res.status(404).send({
+            errorMessage: 'Track not found'
+        });
+    }
+
+    const audioFilePath = getAudioFilePath(trackStorage.storageFilename);
+
+    res.set('Cache-Control', 'no-store');
+    res.type(trackStorage.mimeType);
+
+    res.sendFile(audioFilePath, { cacheControl: false }, (error) => {
+        if (error) {
+            if (error.code === 'ENOENT') {
+                error.status = 500;
+            }
+
+            next(error);
+        }
+    });
 });
 
 router.post('/api/tracks/:id/loops', requireAuth, requireTrackOwnership, (req, res) => {

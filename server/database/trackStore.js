@@ -78,3 +78,12 @@ export function createTrack(track) {
         throw error;
     }
 }
+
+export function findTrackStorageByIdAndUserId(trackId, userId) {
+    return db.prepare(`
+        SELECT storage_filename AS storageFilename,
+            mime_type AS mimeType
+        FROM tracks
+        WHERE id = ? AND user_id = ?
+    `).get(trackId, userId);
+}

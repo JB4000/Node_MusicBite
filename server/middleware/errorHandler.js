@@ -3,6 +3,8 @@ export function errorHandler(error, req, res, next) {
         return next(error);
     }
 
+    res.type('application/json');
+
     const status = error.status ?? error.statusCode ?? 500;
 
     if (status === 400) {
