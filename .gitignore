@@ -31,6 +31,9 @@ coverage/
 *.log
 *.tmp
 
+# Private file storage
+/server/storage/
+
 # Docker
 compose.override.yaml
 docker-compose.override.yml

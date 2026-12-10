@@ -1,9 +1,47 @@
 import { Router } from 'express';
+import path from 'path';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireTrackOwnership } from '../middleware/requireTrackOwnership.js';
-import { findTracksByUserId } from '../database/trackStore.js';
+import { audioUpload } from '../middleware/audioUpload.js';
+import {
+    findTracksByUserId,
+    createTrack
+} from '../database/trackStore.js';
+import { readAudioMetadata } from '../util/audioMetadata.js';
+import { deleteAudioFile } from '../util/audioStorage.js';
 
 const router = Router();
+
+function validateTrackFields(body, originalFilename) {
+    const allowedFields = ['title', 'artist', 'description'];
+
+    const hasInvalidFields = Object.keys(body).some((field) =>
+        !allowedFields.includes(field) || typeof body[field] !== 'string'
+    );
+
+    if (hasInvalidFields) {
+        return null;
+    }
+
+    const title = body.title?.trim() || path.parse(originalFilename).name.trim();
+    const artist = body.artist?.trim() || null;
+    const description = body.description?.trim() || null;
+
+    if (
+        !title ||
+        title.length > 200 ||
+        (artist && artist.length > 200) ||
+        (description && description.length > 2000)
+    ) {
+        return null;
+    }
+
+    return {
+        title,
+        artist,
+        description
+    };
+}
 
 router.get('/api/tracks', requireAuth, (req, res) => {
     const tracks = findTracksByUserId(req.user.id);
@@ -27,8 +65,57 @@ router.post('/api/tracks/:id/loops', requireAuth, requireTrackOwnership, (req, r
     res.status(501).send({ errorMessage: 'Not implemented yet' });
 });
 
-router.post('/api/tracks', requireAuth, (req, res) => {
-    res.status(501).send({ errorMessage: 'Not implemented yet' });
+router.post('/api/tracks', requireAuth, audioUpload, async (req, res, next) => {
+    if (!req.file) {
+        return res.status(400).send({
+            errorMessage: 'An audio file is required'
+        });
+    }
+
+    let createdTrack;
+
+    try {
+        const fields = validateTrackFields(
+            req.body,
+            req.file.originalname
+        );
+
+        if (!fields) {
+            const error = new Error('Invalid track fields');
+            error.status = 400;
+            throw error;
+        }
+
+        const audioMetadata = await readAudioMetadata(req.file.path);
+
+        createdTrack = createTrack({
+            userId: req.user.id,
+            ...fields,
+            durationMs: audioMetadata.durationMs,
+            originalFilename: req.file.originalname,
+            storageFilename: req.file.filename,
+            mimeType: audioMetadata.mimeType,
+            fileSizeBytes: req.file.size
+        });
+    } catch (error) {
+        try {
+            await deleteAudioFile(req.file.filename);
+        } catch (cleanupError) {
+            console.error('Failed to remove uploaded audio:', cleanupError.name);
+            return next(cleanupError);
+        }
+
+        if (error.code === 'INVALID_AUDIO') {
+            return res.status(415).send({
+                errorMessage: 'Unsupported or invalid audio file'
+            });
+        }
+
+        return next(error);
+    }
+
+    res.set('Cache-Control', 'no-store');
+    res.status(201).send({ data: createdTrack });
 });
 
 router.patch('/api/tracks/:id', requireAuth, requireTrackOwnership, (req, res) => {

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import { ensureAudioStorageDirectory } from './util/audioStorage.js';
 import { requireTrustedOrigin } from './middleware/requireTrustedOrigin.js';
 import sessionMiddleware from './middleware/sessionMiddleware.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -39,6 +40,8 @@ app.use(practiceResultsRouter);
 app.use(practiceSnapshotsRouter);
 
 app.use(errorHandler);
+
+await ensureAudioStorageDirectory();
 
 const PORT = process.env.PORT ?? 8080;
 
