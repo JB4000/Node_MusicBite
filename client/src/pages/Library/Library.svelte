@@ -1,5 +1,6 @@
 <script>
     import { onMount } from "svelte";
+    import { Link } from "svelte-routing";
     import { fetchGet } from "../../util/fetch.js";
     import { authStore } from "../../stores/authStore.js";
     import TrackImport from "../../components/TrackImport.svelte";
@@ -50,6 +51,7 @@
         {#each tracks as track (track.id)}
             <h3>{track.title}</h3>
             <p>{track.artist}</p>
+            <Link to={`/practice/${track.id}`}>Practice</Link>
         {/each}
     {/if}
 {/if}
