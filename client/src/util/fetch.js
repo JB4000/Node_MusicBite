@@ -49,3 +49,13 @@ export async function fetchPost(endpoint, body) {
 
     return handleResponse(response);
 }
+
+export async function fetchFormData(endpoint, formData) {
+    const response = await fetch(get(BASE_URL) + endpoint, {
+        method: 'POST',
+        credentials: 'include',
+        body: formData
+    });
+
+    return handleResponse(response);
+}

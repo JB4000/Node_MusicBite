@@ -2,10 +2,19 @@
     import { onMount } from "svelte";
     import { fetchGet } from "../../util/fetch.js";
     import { authStore } from "../../stores/authStore.js";
+    import TrackImport from "../../components/TrackImport.svelte";
 
     let tracks = $state([]);
     let isLoading = $state(true);
     let errorMessage = $state("");
+
+    function handleTrackImported(track) {
+        tracks = [...tracks, track];
+    }
+
+    function handleUnauthorized() {
+        authStore.setUnauthenticated();
+    }
 
     onMount(async () => {
         try {
@@ -13,7 +22,7 @@
             tracks = result.data;
         } catch (error) {
             if (error.status === 401) {
-                authStore.setUnauthenticated();
+                handleUnauthorized();
             } else {
                 errorMessage = error.message;
             }
@@ -29,11 +38,18 @@
     <p>Loading tracks...</p>
 {:else if errorMessage}
     <p>{errorMessage}</p>
-{:else if tracks.length === 0}
-    <p>No tracks found</p>
 {:else}
-    {#each tracks as track (track.id)}
-        <h3>{track.title}</h3>
-        <p>{track.artist}</p>
-    {/each}
+    <TrackImport
+        onTrackImported={handleTrackImported}
+        onUnauthorized={handleUnauthorized}
+    />
+
+    {#if tracks.length === 0}
+        <p>No tracks found</p>
+    {:else}
+        {#each tracks as track (track.id)}
+            <h3>{track.title}</h3>
+            <p>{track.artist}</p>
+        {/each}
+    {/if}
 {/if}
