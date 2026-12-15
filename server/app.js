@@ -6,6 +6,8 @@ import http from 'http';
 import { Server } from 'socket.io';
 import { ensureAudioStorageDirectory } from './util/audioStorage.js';
 import { getUserRoom } from './util/getUserRoom.js';
+import { getSessionRoom } from './util/getSessionRoom.js';
+import { startSessionChecks } from './util/startSessionChecks.js';
 import { requireTrustedOrigin } from './middleware/requireTrustedOrigin.js';
 import sessionMiddleware from './middleware/sessionMiddleware.js';
 import { requireSocketAuth } from './middleware/requireSocketAuth.js';
@@ -68,9 +70,25 @@ io.engine.use(sessionMiddleware);
 io.use(requireSocketAuth);
 
 io.on('connection', (socket) => {
-    const room = getUserRoom(socket.data.userId);
+    const userRoom = getUserRoom(socket.data.userId);
+    const sessionRoom = getSessionRoom(socket.request.session.id);
 
-    socket.join(room);
+    socket.join(userRoom);
+    socket.join(sessionRoom);
+
+    startSessionChecks(socket);
+});
+
+app.set('notifyLibraryUpdated', (userId) => {
+    const room = getUserRoom(userId);
+
+    io.to(room).emit('server-library-updated');
+});
+
+app.set('disconnectSessionSockets', (sessionId) => {
+    const room = getSessionRoom(sessionId);
+
+    io.in(room).disconnectSockets();
 });
 
 const PORT = process.env.PORT ?? 8080;

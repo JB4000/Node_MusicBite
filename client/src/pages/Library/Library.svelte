@@ -11,8 +11,16 @@
     let isLoading = $state(true);
     let errorMessage = $state("");
 
+    let latestRequestId = 0;
+
     function handleTrackImported(track) {
-        tracks = [...tracks, track];
+        const trackExists = tracks.some((existingTrack) => {
+            return existingTrack.id === track.id;
+        });
+
+        if (!trackExists) {
+            tracks = [...tracks, track];
+        }
     }
 
     function handleUnauthorized() {
@@ -20,18 +28,43 @@
     }
 
     async function loadTracks() {
+        latestRequestId++;
+        const requestId = latestRequestId;
+        const tracksAtStart = tracks;
+
         try {
             const result = await fetchGet("/api/tracks");
+
+            if (requestId !== latestRequestId) {
+                return;
+            }
+
+            if (tracksAtStart !== tracks) {
+                const missingTrack = tracks.some((track) => {
+                    return !result.data.some((item) => item.id === track.id);
+                });
+
+                if (missingTrack) {
+                    return loadTracks();
+                }
+            }
+
             tracks = result.data;
             errorMessage = "";
         } catch (error) {
+            if (requestId !== latestRequestId) {
+                return;
+            }
+
             if (error.status === 401) {
                 handleUnauthorized();
             } else {
                 errorMessage = error.message;
             }
         } finally {
-            isLoading = false;
+            if (requestId === latestRequestId) {
+                isLoading = false;
+            }
         }
     }
 
@@ -39,10 +72,34 @@
         loadTracks();
 
         const socket = io($BASE_URL, {
-            withCredentials: true
+            withCredentials: true,
         });
 
+        let hasConnected = false;
+
+        function handleConnect() {
+            if (hasConnected) {
+                loadTracks();
+            }
+
+            hasConnected = true;
+        }
+
+        function handleDisconnect(reason) {
+            if (reason === "io server disconnect") {
+                handleUnauthorized();
+            }
+        }
+
+        socket.on("connect", handleConnect);
+        socket.on("disconnect", handleDisconnect);
+        socket.on("server-library-updated", loadTracks);
+
         return () => {
+            socket.off("connect", handleConnect);
+            socket.off("disconnect", handleDisconnect);
+            socket.off("server-library-updated", loadTracks);
+
             socket.disconnect();
         };
     });

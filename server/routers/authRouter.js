@@ -129,12 +129,18 @@ router.get('/api/auth/me', requireAuth, (req, res) => {
 });
 
 router.post('/api/auth/logout', requireAuth, (req, res, next) => {
+    const sessionId = req.session.id;
+
     req.session.destroy((error) => {
         if (error) {
             return next(error);
         }
 
         res.clearCookie('musicbite.sid');
+
+        const disconnectSessionSockets = req.app.get('disconnectSessionSockets');
+
+        disconnectSessionSockets(sessionId);
 
         return res.status(204).end();
     });

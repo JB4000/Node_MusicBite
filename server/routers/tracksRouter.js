@@ -145,11 +145,19 @@ router.post('/api/tracks', requireAuth, audioUpload, async (req, res, next) => {
             });
         }
 
-        return next(error);
+                return next(error);
     }
 
     res.set('Cache-Control', 'no-store');
     res.status(201).send({ data: createdTrack });
+
+    try {
+        const notifyLibraryUpdated = req.app.get('notifyLibraryUpdated');
+
+        notifyLibraryUpdated(req.user.id);
+    } catch (error) {
+        console.error('Library notification failed:', error.name);
+    }
 });
 
 router.patch('/api/tracks/:id', requireAuth, requireTrackOwnership, (req, res) => {
