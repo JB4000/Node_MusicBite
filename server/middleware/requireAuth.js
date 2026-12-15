@@ -1,15 +1,7 @@
-import { findUserById } from '../database/userStore.js';
+import { getAuthenticatedUser } from '../util/getAuthenticatedUser.js';
 
 export function requireAuth(req, res, next) {
-    const userId = req.session.userId;
-
-    if (!userId) {
-        return res.status(401).send({
-            errorMessage: 'Authentication required'
-        });
-    }
-
-    const user = findUserById(userId);
+    const user = getAuthenticatedUser(req.session);
 
     if (!user) {
         return res.status(401).send({

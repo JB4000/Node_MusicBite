@@ -1,8 +1,10 @@
 <script>
     import { onMount } from "svelte";
     import { Link } from "svelte-routing";
+    import io from "socket.io-client";
     import { fetchGet } from "../../util/fetch.js";
     import { authStore } from "../../stores/authStore.js";
+    import { BASE_URL } from "../../stores/environmentVariablesStore.js";
     import TrackImport from "../../components/TrackImport.svelte";
 
     let tracks = $state([]);
@@ -17,10 +19,11 @@
         authStore.setUnauthenticated();
     }
 
-    onMount(async () => {
+    async function loadTracks() {
         try {
             const result = await fetchGet("/api/tracks");
             tracks = result.data;
+            errorMessage = "";
         } catch (error) {
             if (error.status === 401) {
                 handleUnauthorized();
@@ -30,6 +33,18 @@
         } finally {
             isLoading = false;
         }
+    }
+
+    onMount(() => {
+        loadTracks();
+
+        const socket = io($BASE_URL, {
+            withCredentials: true
+        });
+
+        return () => {
+            socket.disconnect();
+        };
     });
 </script>
 

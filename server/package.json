@@ -29,7 +29,8 @@
     "helmet": "^8.3.1",
     "mongodb": "^7.10.0",
     "multer": "^2.5.0",
-    "music-metadata": "^13.2.2"
+    "music-metadata": "^13.2.2",
+    "socket.io": "^4.8.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
