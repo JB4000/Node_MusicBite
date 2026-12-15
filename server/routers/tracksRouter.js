@@ -82,6 +82,10 @@ router.get('/api/tracks/:id/audio', requireAuth, requireTrackOwnership, (req, re
 
     res.sendFile(audioFilePath, { cacheControl: false }, (error) => {
         if (error) {
+            if (error.code === 'ECONNABORTED') {
+                return;
+            }
+
             if (error.code === 'ENOENT') {
                 error.status = 500;
             }
