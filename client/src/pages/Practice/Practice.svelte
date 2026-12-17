@@ -2,6 +2,7 @@
     import { onMount } from "svelte";
     import { Link } from "svelte-routing";
     import { fetchGet } from "../../util/fetch.js";
+    import { formatTimecode } from "../../util/formatTimecode.js";
     import { authStore } from "../../stores/authStore.js";
     import { BASE_URL } from "../../stores/environmentVariablesStore.js";
 
@@ -19,6 +20,21 @@
     let speedPercentage = $state(DEFAULT_SPEED);
     let audioElement = $state(null);
 
+    let draftLoop = $state({
+        startTimeMs: null,
+        endTimeMs: null,
+    });
+
+    let loopValidationError = $derived(validateDraftLoop());
+
+    let loopDurationMs = $derived(
+        draftLoop.startTimeMs !== null &&
+            draftLoop.endTimeMs !== null &&
+            !loopValidationError
+            ? draftLoop.endTimeMs - draftLoop.startTimeMs
+            : null,
+    );
+
     function setPlaybackSpeed(percentage) {
         speedPercentage = Math.min(MAX_SPEED, Math.max(MIN_SPEED, percentage));
 
@@ -34,6 +50,49 @@
         } else {
             speedPercentage = percentage;
         }
+    }
+
+    function validateDraftLoop() {
+        if (draftLoop.startTimeMs === null || draftLoop.endTimeMs === null) {
+            return "";
+        }
+
+        if (draftLoop.startTimeMs < 0) {
+            return "The loop cannot start before the beginning of the track";
+        }
+
+        if (draftLoop.endTimeMs <= draftLoop.startTimeMs) {
+            return "The end of the loop must be after the start";
+        }
+
+        if (draftLoop.endTimeMs > track.durationMs) {
+            return "The loop cannot end after the end of the track";
+        }
+
+        return "";
+    }
+
+    function getPlaybackPositionMs() {
+        return Math.round(audioElement.currentTime * 1000);
+    }
+
+    function markLoopStart() {
+        draftLoop.startTimeMs = getPlaybackPositionMs();
+        draftLoop.endTimeMs = null;
+    }
+
+    function markLoopEnd() {
+        draftLoop.endTimeMs = getPlaybackPositionMs();
+    }
+
+    function handleMarkEnd() {
+        markLoopEnd();
+        audioElement.pause();
+    }
+
+    function clearDraftLoop() {
+        draftLoop.startTimeMs = null;
+        draftLoop.endTimeMs = null;
     }
 
     function handleAudioError() {
@@ -119,6 +178,36 @@
             Reset to 100%
         </button>
     </div>
+
+    <section>
+        <h3>Create loop</h3>
+
+        <button type="button" onclick={markLoopStart}> Mark start </button>
+
+        <button
+            type="button"
+            onclick={handleMarkEnd}
+            disabled={draftLoop.startTimeMs === null}
+        >
+            Mark end
+        </button>
+
+        <button
+            type="button"
+            onclick={clearDraftLoop}
+            disabled={draftLoop.startTimeMs === null}
+        >
+            Clear
+        </button>
+
+        <p>Start: {formatTimecode(draftLoop.startTimeMs)}</p>
+        <p>End: {formatTimecode(draftLoop.endTimeMs)}</p>
+        <p>Duration: {formatTimecode(loopDurationMs)}</p>
+
+        {#if loopValidationError}
+            <p role="alert">{loopValidationError}</p>
+        {/if}
+    </section>
 
     {#if playbackErrorMessage}
         <p role="alert">{playbackErrorMessage}</p>
