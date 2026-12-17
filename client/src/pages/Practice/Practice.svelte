@@ -1,5 +1,5 @@
 <script>
-    import { onMount } from "svelte";
+    import { onMount, onDestroy } from "svelte";
     import { Link } from "svelte-routing";
     import { fetchGet } from "../../util/fetch.js";
     import { formatTimecode } from "../../util/formatTimecode.js";
@@ -20,6 +20,14 @@
     let speedPercentage = $state(DEFAULT_SPEED);
     let audioElement = $state(null);
 
+    let loops = $state([]);
+    let nextLoopId = $state(1);
+    let draftLoopName = $state("");
+
+    let activeLoopId = $state(null);
+    let activeLoop = $derived(loops.find((loop) => loop.id === activeLoopId));
+    let animationFrameId = null;
+
     let draftLoop = $state({
         startTimeMs: null,
         endTimeMs: null,
@@ -35,11 +43,24 @@
             : null,
     );
 
+    function updateSpeedState(percentage) {
+        speedPercentage = percentage;
+
+        if (activeLoop) {
+            activeLoop.speedPercentage = percentage;
+        }
+    }
+
     function setPlaybackSpeed(percentage) {
-        speedPercentage = Math.min(MAX_SPEED, Math.max(MIN_SPEED, percentage));
+        const clampedPercentage = Math.min(
+            MAX_SPEED,
+            Math.max(MIN_SPEED, percentage),
+        );
+
+        updateSpeedState(clampedPercentage);
 
         audioElement.preservesPitch = true;
-        audioElement.playbackRate = speedPercentage / 100;
+        audioElement.playbackRate = clampedPercentage / 100;
     }
 
     function handleRateChange() {
@@ -48,7 +69,7 @@
         if (percentage < MIN_SPEED || percentage > MAX_SPEED) {
             setPlaybackSpeed(percentage);
         } else {
-            speedPercentage = percentage;
+            updateSpeedState(percentage);
         }
     }
 
@@ -90,14 +111,102 @@
         audioElement.pause();
     }
 
+    function addLoop() {
+        if (loopDurationMs === null) {
+            return;
+        }
+
+        const loop = {
+            id: nextLoopId,
+            name: draftLoopName.trim() || `Loop ${nextLoopId}`,
+            startTimeMs: draftLoop.startTimeMs,
+            endTimeMs: draftLoop.endTimeMs,
+            speedPercentage: speedPercentage,
+        };
+
+        loops.push(loop);
+        nextLoopId++;
+
+        clearDraftLoop();
+    }
+
     function clearDraftLoop() {
         draftLoop.startTimeMs = null;
         draftLoop.endTimeMs = null;
+        draftLoopName = "";
+    }
+
+    function stopLoopMonitoring() {
+        if (animationFrameId !== null) {
+            cancelAnimationFrame(animationFrameId);
+            animationFrameId = null;
+        }
+    }
+
+    function monitorLoop() {
+        animationFrameId = null;
+
+        if (!activeLoop || audioElement.paused) {
+            return;
+        }
+
+        if (getPlaybackPositionMs() >= activeLoop.endTimeMs) {
+            audioElement.currentTime = activeLoop.startTimeMs / 1000;
+        }
+
+        animationFrameId = requestAnimationFrame(monitorLoop);
+    }
+
+    function startLoopMonitoring() {
+        stopLoopMonitoring();
+
+        if (activeLoop && !audioElement.paused) {
+            animationFrameId = requestAnimationFrame(monitorLoop);
+        }
+    }
+
+    async function playLoop(loop) {
+        stopLoopMonitoring();
+
+        activeLoopId = loop.id;
+        playbackErrorMessage = "";
+
+        setPlaybackSpeed(loop.speedPercentage);
+        audioElement.currentTime = loop.startTimeMs / 1000;
+
+        try {
+            await audioElement.play();
+
+            if (activeLoopId === loop.id) {
+                startLoopMonitoring();
+            }
+        } catch (error) {
+            if (error.name === "AbortError" || activeLoopId !== loop.id) {
+                return;
+            }
+
+            activeLoopId = null;
+            playbackErrorMessage = "The loop could not be played.";
+        }
+    }
+
+    function stopLoop() {
+        stopLoopMonitoring();
+        activeLoopId = null;
+        audioElement.pause();
     }
 
     function handleAudioError() {
+        stopLoopMonitoring();
+        activeLoopId = null;
         playbackErrorMessage = "The audio could not be loaded or played.";
     }
+
+    onDestroy(() => {
+        stopLoopMonitoring();
+        activeLoopId = null;
+        audioElement?.pause();
+    });
 
     onMount(async () => {
         try {
@@ -141,6 +250,8 @@
         controls
         preload="metadata"
         onratechange={handleRateChange}
+        onplaying={startLoopMonitoring}
+        onpause={stopLoopMonitoring}
         onerror={handleAudioError}
     ></audio>
 
@@ -206,6 +317,76 @@
 
         {#if loopValidationError}
             <p role="alert">{loopValidationError}</p>
+        {/if}
+
+        <div>
+            <label for="loop-name">Loop name</label>
+
+            <input
+                id="loop-name"
+                type="text"
+                bind:value={draftLoopName}
+                placeholder={`Loop ${nextLoopId}`}
+            />
+
+            <button
+                type="button"
+                onclick={addLoop}
+                disabled={loopDurationMs === null}
+            >
+                Add loop
+            </button>
+        </div>
+    </section>
+
+    <section>
+        <h3>Loops ({loops.length})</h3>
+
+        {#if loops.length === 0}
+            <p>No loops added yet.</p>
+        {:else}
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Start</th>
+                        <th scope="col">End</th>
+                        <th scope="col">Duration</th>
+                        <th scope="col">Speed</th>
+                        <th scope="col">Playback</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {#each loops as loop (loop.id)}
+                        <tr>
+                            <td>{loop.name}</td>
+                            <td>{formatTimecode(loop.startTimeMs)}</td>
+                            <td>{formatTimecode(loop.endTimeMs)}</td>
+                            <td>
+                                {formatTimecode(
+                                    loop.endTimeMs - loop.startTimeMs,
+                                )}
+                            </td>
+                            <td>{loop.speedPercentage}%</td>
+                            <td>
+                                {#if activeLoopId === loop.id}
+                                    <button type="button" onclick={stopLoop}>
+                                        Stop loop
+                                    </button>
+                                {:else}
+                                    <button
+                                        type="button"
+                                        onclick={() => playLoop(loop)}
+                                    >
+                                        Play loop
+                                    </button>
+                                {/if}
+                            </td>
+                        </tr>
+                    {/each}
+                </tbody>
+            </table>
         {/if}
     </section>
 
