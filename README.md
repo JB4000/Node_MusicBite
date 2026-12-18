@@ -1,6 +1,9 @@
 # Music Bite
 An app for effective practice of music through managing tracks and loops
 
+## Status
+Under development
+
 ## How to run
 
 ### Backend
