@@ -8,6 +8,7 @@ import {
     createTrack,
     findTrackStorageByIdAndUserId
 } from '../database/trackStore.js';
+import { findLoopsByTrackId } from '../database/loopStore.js';
 import { readAudioMetadata } from '../util/audioMetadata.js';
 import {
     deleteAudioFile,
@@ -60,7 +61,10 @@ router.get('/api/tracks/:id', requireAuth, requireTrackOwnership, (req, res) => 
 });
 
 router.get('/api/tracks/:id/loops', requireAuth, requireTrackOwnership, (req, res) => {
-    res.status(501).send({ errorMessage: 'Not implemented yet' });
+    const loops = findLoopsByTrackId(req.track.id);
+
+    res.set('Cache-Control', 'no-store');
+    res.send({ data: loops });
 });
 
 router.get('/api/tracks/:id/audio', requireAuth, requireTrackOwnership, (req, res, next) => {
@@ -145,7 +149,7 @@ router.post('/api/tracks', requireAuth, audioUpload, async (req, res, next) => {
             });
         }
 
-                return next(error);
+        return next(error);
     }
 
     res.set('Cache-Control', 'no-store');
