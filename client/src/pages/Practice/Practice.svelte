@@ -1,7 +1,7 @@
 <script>
     import { onMount, onDestroy } from "svelte";
     import { Link } from "svelte-routing";
-    import { fetchGet } from "../../util/fetch.js";
+    import { fetchGet, fetchPost } from "../../util/fetch.js";
     import { formatTimecode } from "../../util/formatTimecode.js";
     import { authStore } from "../../stores/authStore.js";
     import { BASE_URL } from "../../stores/environmentVariablesStore.js";
@@ -21,7 +21,11 @@
     let audioElement = $state(null);
 
     let loops = $state([]);
-    let nextLoopId = $state(1);
+    let isLoadingLoops = $state(true);
+    let loopLoadError = $state("");
+    let isSavingLoop = $state(false);
+    let loopSaveError = $state("");
+    let nextLoopNumber = $state(1);
     let draftLoopName = $state("");
 
     let activeLoopId = $state(null);
@@ -98,6 +102,7 @@
     }
 
     function markLoopStart() {
+        loopSaveError = "";
         draftLoop.startTimeMs = getPlaybackPositionMs();
         draftLoop.endTimeMs = null;
     }
@@ -111,26 +116,90 @@
         audioElement.pause();
     }
 
-    function addLoop() {
-        if (loopDurationMs === null) {
+    function toPracticeLoop(loop) {
+        const { workingSpeed, ...fields } = loop;
+
+        return {
+            ...fields,
+            speedPercentage: Math.round(workingSpeed * 100),
+        };
+    }
+
+    function skipUsedLoopNames() {
+        while (loops.some((loop) => loop.name === `Loop ${nextLoopNumber}`)) {
+            nextLoopNumber++;
+        }
+    }
+
+    async function loadLoops() {
+        isLoadingLoops = true;
+        loopLoadError = "";
+
+        try {
+            const result = await fetchGet(`/api/tracks/${track.id}/loops`);
+            loops = result.data.map(toPracticeLoop);
+            nextLoopNumber = loops.length + 1;
+            skipUsedLoopNames();
+        } catch (error) {
+            if (error.status === 401) {
+                authStore.setUnauthenticated();
+            } else {
+                loopLoadError = "Could not load saved loops.";
+            }
+        } finally {
+            isLoadingLoops = false;
+        }
+    }
+
+    async function addLoop() {
+        if (
+            isLoadingLoops ||
+            loopLoadError ||
+            isSavingLoop ||
+            loopDurationMs === null
+        ) {
             return;
         }
 
-        const loop = {
-            id: nextLoopId,
-            name: draftLoopName.trim() || `Loop ${nextLoopId}`,
+        const body = {
+            name: draftLoopName.trim() || `Loop ${nextLoopNumber}`,
             startTimeMs: draftLoop.startTimeMs,
             endTimeMs: draftLoop.endTimeMs,
-            speedPercentage: speedPercentage,
+            workingSpeed: speedPercentage / 100,
         };
 
-        loops.push(loop);
-        nextLoopId++;
+        isSavingLoop = true;
+        loopSaveError = "";
 
-        clearDraftLoop();
+        try {
+            const result = await fetchPost(
+                `/api/tracks/${track.id}/loops`,
+                body,
+            );
+            const createdLoop = toPracticeLoop(result.data);
+
+            loops.push(createdLoop);
+            loops.sort((a, b) => a.startTimeMs - b.startTimeMs || a.id - b.id);
+
+            nextLoopNumber++;
+            skipUsedLoopNames();
+            clearDraftLoop();
+        } catch (error) {
+            if (error.status === 401) {
+                authStore.setUnauthenticated();
+            } else if (error.status === 400) {
+                loopSaveError = error.message;
+            } else {
+                loopSaveError =
+                    "Could not confirm the save. Check saved loops before retrying.";
+            }
+        } finally {
+            isSavingLoop = false;
+        }
     }
 
     function clearDraftLoop() {
+        loopSaveError = "";
         draftLoop.startTimeMs = null;
         draftLoop.endTimeMs = null;
         draftLoopName = "";
@@ -200,14 +269,6 @@
         audioElement.pause();
     }
 
-    function removeLoop(loopId) {
-        if (activeLoopId === loopId) {
-            stopLoop();
-        }
-
-        loops = loops.filter((loop) => loop.id !== loopId);
-    }
-
     function handleSeeked() {
         if (!activeLoop) {
             return;
@@ -256,6 +317,10 @@
             }
         } finally {
             isLoading = false;
+        }
+
+        if (track) {
+            await loadLoops();
         }
     });
 </script>
@@ -332,12 +397,14 @@
     <section>
         <h3>Create loop</h3>
 
-        <button type="button" onclick={markLoopStart}> Mark start </button>
+        <button type="button" onclick={markLoopStart} disabled={isSavingLoop}>
+            Mark start
+        </button>
 
         <button
             type="button"
             onclick={handleMarkEnd}
-            disabled={draftLoop.startTimeMs === null}
+            disabled={isSavingLoop || draftLoop.startTimeMs === null}
         >
             Mark end
         </button>
@@ -345,7 +412,7 @@
         <button
             type="button"
             onclick={clearDraftLoop}
-            disabled={draftLoop.startTimeMs === null}
+            disabled={isSavingLoop || draftLoop.startTimeMs === null}
         >
             Clear
         </button>
@@ -363,25 +430,41 @@
 
             <input
                 id="loop-name"
+                maxlength="200"
+                disabled={isSavingLoop}
                 type="text"
                 bind:value={draftLoopName}
-                placeholder={`Loop ${nextLoopId}`}
+                placeholder={`Loop ${nextLoopNumber}`}
             />
 
             <button
                 type="button"
                 onclick={addLoop}
-                disabled={loopDurationMs === null}
+                disabled={isLoadingLoops ||
+                    !!loopLoadError ||
+                    isSavingLoop ||
+                    loopDurationMs === null}
             >
-                Add loop
+                {isSavingLoop ? "Saving..." : "Add loop"}
             </button>
         </div>
+
+        {#if loopSaveError}
+            <p role="alert">{loopSaveError}</p>
+        {/if}
     </section>
 
     <section>
-        <h3>Loops ({loops.length})</h3>
+        <h3>
+            Loops{isLoadingLoops || loopLoadError ? "" : ` (${loops.length})`}
+        </h3>
 
-        {#if loops.length === 0}
+        {#if isLoadingLoops}
+            <p role="status">Loading saved loops...</p>
+        {:else if loopLoadError}
+            <p role="alert">{loopLoadError}</p>
+            <button type="button" onclick={loadLoops}>Retry</button>
+        {:else if loops.length === 0}
             <p>No loops added yet.</p>
         {:else}
             <table>
@@ -426,7 +509,8 @@
                             <td>
                                 <button
                                     type="button"
-                                    onclick={() => removeLoop(loop.id)}
+                                    disabled
+                                    title="Deleting saved loops is not available yet"
                                 >
                                     Remove
                                 </button>
