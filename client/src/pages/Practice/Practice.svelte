@@ -146,7 +146,7 @@
     function monitorLoop() {
         animationFrameId = null;
 
-        if (!activeLoop || audioElement.paused) {
+        if (!activeLoop || audioElement.paused || audioElement.seeking) {
             return;
         }
 
@@ -190,10 +190,46 @@
         }
     }
 
-    function stopLoop() {
+    function deactivateLoop() {
         stopLoopMonitoring();
         activeLoopId = null;
+    }
+
+    function stopLoop() {
+        deactivateLoop();
         audioElement.pause();
+    }
+
+    function removeLoop(loopId) {
+        if (activeLoopId === loopId) {
+            stopLoop();
+        }
+
+        loops = loops.filter((loop) => loop.id !== loopId);
+    }
+
+    function handleSeeked() {
+        if (!activeLoop) {
+            return;
+        }
+
+        const positionMs = getPlaybackPositionMs();
+
+        if (
+            positionMs < activeLoop.startTimeMs ||
+            positionMs >= activeLoop.endTimeMs
+        ) {
+            deactivateLoop();
+            return;
+        }
+
+        startLoopMonitoring();
+    }
+
+    function handleAudioEnded() {
+        if (activeLoop && audioElement.ended) {
+            playLoop(activeLoop);
+        }
     }
 
     function handleAudioError() {
@@ -252,6 +288,9 @@
         onratechange={handleRateChange}
         onplaying={startLoopMonitoring}
         onpause={stopLoopMonitoring}
+        onseeking={stopLoopMonitoring}
+        onseeked={handleSeeked}
+        onended={handleAudioEnded}
         onerror={handleAudioError}
     ></audio>
 
@@ -354,6 +393,7 @@
                         <th scope="col">Duration</th>
                         <th scope="col">Speed</th>
                         <th scope="col">Playback</th>
+                        <th scope="col">Actions</th>
                     </tr>
                 </thead>
 
@@ -382,6 +422,14 @@
                                         Play loop
                                     </button>
                                 {/if}
+                            </td>
+                            <td>
+                                <button
+                                    type="button"
+                                    onclick={() => removeLoop(loop.id)}
+                                >
+                                    Remove
+                                </button>
                             </td>
                         </tr>
                     {/each}
