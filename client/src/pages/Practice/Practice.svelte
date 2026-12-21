@@ -1,6 +1,7 @@
 <script>
-    import { onMount, onDestroy } from "svelte";
+    import { onMount, onDestroy, tick } from "svelte";
     import { Link } from "svelte-routing";
+    import LoopEditor from "./LoopEditor.svelte";
     import LoopTable from "./LoopTable.svelte";
     import { fetchGet, fetchPost, fetchDelete } from "../../util/fetch.js";
     import {
@@ -26,6 +27,8 @@
     let audioElement = $state(null);
 
     let loops = $state([]);
+    let editDraft = $state(null);
+    let editButton = null;
     let loopToDeleteId = $state(null);
     let isDeletingLoop = $state(false);
     let loopDeleteError = $state("");
@@ -291,6 +294,33 @@
         audioElement.pause();
     }
 
+    function startEditingLoop(loop, button) {
+        if (
+            editDraft ||
+            isSavingLoop ||
+            isDeletingLoop ||
+            loopToDeleteId !== null
+        ) {
+            return;
+        }
+
+        stopLoop();
+        editButton = button;
+        editDraft = {
+            id: loop.id,
+            name: loop.name,
+            startTime: formatTimecode(loop.startTimeMs),
+            endTime: formatTimecode(loop.endTimeMs),
+        };
+    }
+
+    async function cancelEditingLoop() {
+        editDraft = null;
+        await tick();
+        editButton?.focus();
+        editButton = null;
+    }
+
     function cancelDeleteLoop() {
         loopToDeleteId = null;
         loopDeleteError = "";
@@ -471,7 +501,11 @@
         </button>
     </div>
 
-    <section>
+    {#if editDraft}
+        <LoopEditor bind:editDraft {cancelEditingLoop} />
+    {/if}
+
+    <section hidden={editDraft !== null}>
         <h3>Create loop</h3>
 
         <button type="button" onclick={markLoopStart} disabled={isSavingLoop}>
@@ -547,6 +581,9 @@
             <LoopTable
                 {loops}
                 {activeLoopId}
+                isEditing={editDraft !== null}
+                {isSavingLoop}
+                {startEditingLoop}
                 {loopToDeleteId}
                 {isDeletingLoop}
                 {loopDeleteError}

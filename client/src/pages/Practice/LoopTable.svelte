@@ -4,6 +4,9 @@
     let {
         loops,
         activeLoopId,
+        isEditing,
+        isSavingLoop,
+        startEditingLoop,
         loopToDeleteId,
         isDeletingLoop,
         loopDeleteError,
@@ -60,7 +63,11 @@
                             Stop loop
                         </button>
                     {:else}
-                        <button type="button" onclick={() => playLoop(loop)}>
+                        <button
+                            type="button"
+                            disabled={isEditing}
+                            onclick={() => playLoop(loop)}
+                        >
                             Play loop
                         </button>
                     {/if}
@@ -93,7 +100,19 @@
                     {:else}
                         <button
                             type="button"
-                            disabled={isDeletingLoop}
+                            disabled={isEditing ||
+                                isSavingLoop ||
+                                isDeletingLoop ||
+                                loopToDeleteId !== null}
+                            onclick={(event) =>
+                                startEditingLoop(loop, event.currentTarget)}
+                        >
+                            Edit
+                        </button>
+
+                        <button
+                            type="button"
+                            disabled={isDeletingLoop || isEditing}
                             onclick={() => requestDeleteLoop(loop)}
                         >
                             Remove
