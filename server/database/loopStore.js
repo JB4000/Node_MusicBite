@@ -154,3 +154,13 @@ export function updateLoop(loopId, userId, loop) {
         throw error;
     }
 }
+
+export function deleteLoop(loopId, userId) {
+    const result = db.prepare(`
+        DELETE FROM loops
+        WHERE id = ?
+            AND track_id IN (SELECT id FROM tracks WHERE user_id = ?)
+    `).run(loopId, userId);
+
+    return result.changes === 1;
+}

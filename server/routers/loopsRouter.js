@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireLoopOwnership } from '../middleware/requireLoopOwnership.js';
-import { updateLoop } from '../database/loopStore.js';
+import { deleteLoop, updateLoop } from '../database/loopStore.js';
 import { validateLoopUpdate } from '../util/loopValidation.js';
 
 const router = Router();
@@ -36,7 +36,13 @@ router.patch('/api/loops/:id', requireAuth, requireLoopOwnership, (req, res) => 
 });
 
 router.delete('/api/loops/:id', requireAuth, requireLoopOwnership, (req, res) => {
-    res.status(501).send({ errorMessage: 'Not implemented yet' });
+    const deleted = deleteLoop(req.loop.id, req.user.id);
+
+    if (!deleted) {
+        return res.status(404).send({ errorMessage: 'Loop not found' });
+    }
+
+    res.status(204).end();
 });
 
 export default router;
