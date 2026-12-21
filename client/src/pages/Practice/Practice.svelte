@@ -2,6 +2,10 @@
     import { onMount, onDestroy } from "svelte";
     import { Link } from "svelte-routing";
     import { fetchGet, fetchPost } from "../../util/fetch.js";
+    import {
+        scheduleSpeedSave,
+        saveLoopSpeed,
+    } from "../../util/loopSpeedSaver.js";
     import { formatTimecode } from "../../util/formatTimecode.js";
     import { authStore } from "../../stores/authStore.js";
     import { BASE_URL } from "../../stores/environmentVariablesStore.js";
@@ -50,8 +54,9 @@
     function updateSpeedState(percentage) {
         speedPercentage = percentage;
 
-        if (activeLoop) {
+        if (activeLoop && activeLoop.speedPercentage !== percentage) {
             activeLoop.speedPercentage = percentage;
+            scheduleSpeedSave(activeLoop);
         }
     }
 
@@ -122,6 +127,12 @@
         return {
             ...fields,
             speedPercentage: Math.round(workingSpeed * 100),
+            speedSave: {
+                timerId: null,
+                pending: false,
+                inProgress: false,
+                error: "",
+            },
         };
     }
 
@@ -303,6 +314,12 @@
         stopLoopMonitoring();
         activeLoopId = null;
         audioElement?.pause();
+
+        loops.forEach((loop) => {
+            if (loop.speedSave.timerId !== null) {
+                saveLoopSpeed(loop);
+            }
+        });
     });
 
     onMount(async () => {
@@ -491,7 +508,20 @@
                                     loop.endTimeMs - loop.startTimeMs,
                                 )}
                             </td>
-                            <td>{loop.speedPercentage}%</td>
+                            <td>
+                                {loop.speedPercentage}%
+
+                                {#if loop.speedSave.error}
+                                    <p role="alert">{loop.speedSave.error}</p>
+
+                                    <button
+                                        type="button"
+                                        onclick={() => saveLoopSpeed(loop)}
+                                    >
+                                        Retry
+                                    </button>
+                                {/if}
+                            </td>
                             <td>
                                 {#if activeLoopId === loop.id}
                                     <button type="button" onclick={stopLoop}>
