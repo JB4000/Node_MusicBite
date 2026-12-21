@@ -8,15 +8,45 @@ const allowedFields = [
     'preparationRepeatMode'
 ];
 
-export function validateLoop(body, trackDurationMs) {
+function validateLoopFields(body) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
-        return { errorMessage: 'Expected a loop object' };
+        return 'Expected a loop object';
     }
 
     if (Object.keys(body).some((field) => !allowedFields.includes(field))) {
-        return { errorMessage: 'Unexpected loop field' };
+        return 'Unexpected loop field';
     }
 
+    return '';
+}
+
+export function validateLoop(body, trackDurationMs) {
+    const errorMessage = validateLoopFields(body);
+
+    if (errorMessage) {
+        return { errorMessage };
+    }
+
+    return validateLoopValues(body, trackDurationMs);
+}
+
+export function validateLoopUpdate(body, existingLoop, trackDurationMs) {
+    const errorMessage = validateLoopFields(body);
+
+    if (errorMessage) {
+        return { errorMessage };
+    }
+
+    if (Object.keys(body).length === 0) {
+        return { errorMessage: 'Provide at least one loop field to update' };
+    }
+
+    const updatedLoop = { ...existingLoop, ...body };
+
+    return validateLoopValues(updatedLoop, trackDurationMs);
+}
+
+function validateLoopValues(body, trackDurationMs) {
     const {
         name,
         startTimeMs,
