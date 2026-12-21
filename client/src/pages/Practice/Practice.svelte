@@ -1,7 +1,7 @@
 <script>
     import { onMount, onDestroy } from "svelte";
     import { Link } from "svelte-routing";
-    import { fetchGet, fetchPost } from "../../util/fetch.js";
+    import { fetchGet, fetchPost, fetchDelete } from "../../util/fetch.js";
     import {
         scheduleSpeedSave,
         saveLoopSpeed,
@@ -25,6 +25,9 @@
     let audioElement = $state(null);
 
     let loops = $state([]);
+    let loopToDeleteId = $state(null);
+    let isDeletingLoop = $state(false);
+    let loopDeleteError = $state("");
     let isLoadingLoops = $state(true);
     let loopLoadError = $state("");
     let isSavingLoop = $state(false);
@@ -56,6 +59,13 @@
 
         if (activeLoop && activeLoop.speedPercentage !== percentage) {
             activeLoop.speedPercentage = percentage;
+
+            if (isDeletingLoop && loopToDeleteId === activeLoop.id) {
+                activeLoop.speedSave.pending = true;
+                activeLoop.speedSave.error = "";
+                return;
+            }
+
             scheduleSpeedSave(activeLoop);
         }
     }
@@ -278,6 +288,45 @@
     function stopLoop() {
         deactivateLoop();
         audioElement.pause();
+    }
+
+    async function deleteLoop(loop) {
+        const save = loop.speedSave;
+
+        if (isDeletingLoop || loopToDeleteId !== loop.id || save.inProgress) {
+            return;
+        }
+
+        isDeletingLoop = true;
+        loopDeleteError = "";
+
+        clearTimeout(save.timerId);
+        save.timerId = null;
+
+        try {
+            await fetchDelete(`/api/loops/${loop.id}`);
+
+            if (activeLoopId === loop.id) {
+                stopLoop();
+            }
+
+            loops = loops.filter((item) => item.id !== loop.id);
+            loopToDeleteId = null;
+        } catch (error) {
+            if (error.status === 401) {
+                authStore.setUnauthenticated();
+                return;
+            }
+
+            loopDeleteError =
+                "Could not confirm deletion. Check saved loops before retrying.";
+
+            if (save.pending && !save.error) {
+                saveLoopSpeed(loop);
+            }
+        } finally {
+            isDeletingLoop = false;
+        }
     }
 
     function handleSeeked() {
@@ -516,6 +565,8 @@
 
                                     <button
                                         type="button"
+                                        disabled={isDeletingLoop &&
+                                            loopToDeleteId === loop.id}
                                         onclick={() => saveLoopSpeed(loop)}
                                     >
                                         Retry
@@ -537,13 +588,48 @@
                                 {/if}
                             </td>
                             <td>
-                                <button
-                                    type="button"
-                                    disabled
-                                    title="Deleting saved loops is not available yet"
-                                >
-                                    Remove
-                                </button>
+                                {#if loopToDeleteId === loop.id}
+                                    {#if isDeletingLoop}
+                                        <span role="status">Deleting...</span>
+                                    {:else}
+                                        <span>Delete loop?</span>
+
+                                        <button
+                                            type="button"
+                                            disabled={loop.speedSave.inProgress}
+                                            onclick={() => deleteLoop(loop)}
+                                        >
+                                            Delete
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onclick={() => {
+                                                loopToDeleteId = null;
+                                                loopDeleteError = "";
+                                            }}
+                                        >
+                                            Cancel
+                                        </button>
+
+                                        {#if loopDeleteError}
+                                            <p role="alert">
+                                                {loopDeleteError}
+                                            </p>
+                                        {/if}
+                                    {/if}
+                                {:else}
+                                    <button
+                                        type="button"
+                                        disabled={isDeletingLoop}
+                                        onclick={() => {
+                                            loopToDeleteId = loop.id;
+                                            loopDeleteError = "";
+                                        }}
+                                    >
+                                        Remove
+                                    </button>
+                                {/if}
                             </td>
                         </tr>
                     {/each}

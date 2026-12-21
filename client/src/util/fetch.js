@@ -63,6 +63,15 @@ export async function fetchPatch(endpoint, body) {
     return handleResponse(response);
 }
 
+export async function fetchDelete(endpoint) {
+    const response = await fetch(get(BASE_URL) + endpoint, {
+        method: 'DELETE',
+        credentials: 'include'
+    });
+
+    return handleResponse(response);
+}
+
 export async function fetchFormData(endpoint, formData) {
     const response = await fetch(get(BASE_URL) + endpoint, {
         method: 'POST',
