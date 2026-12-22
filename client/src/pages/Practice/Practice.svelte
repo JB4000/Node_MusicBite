@@ -33,6 +33,11 @@
 
     let loops = $state([]);
     let editDraft = $state(null);
+
+    let displayedSpeed = $derived(
+        editDraft ? editDraft.speedPercentage : speedPercentage,
+    );
+
     let originalLoop = $derived(
         loops.find((loop) => loop.id === editDraft?.id),
     );
@@ -69,6 +74,11 @@
     );
 
     function updateSpeedState(percentage) {
+        if (editDraft) {
+            editDraft.speedPercentage = percentage;
+            return;
+        }
+
         speedPercentage = percentage;
 
         if (activeLoop && activeLoop.speedPercentage !== percentage) {
@@ -321,12 +331,19 @@
             name: loop.name,
             startTime: formatTimecode(loop.startTimeMs),
             endTime: formatTimecode(loop.endTimeMs),
+            speedPercentage: loop.speedPercentage,
         };
+
+        setPlaybackSpeed(editDraft.speedPercentage);
     }
 
     async function closeLoopEditor() {
+        audioElement.pause();
+
         editDraft = null;
         editSaveError = "";
+
+        setPlaybackSpeed(speedPercentage);
 
         await tick();
 
@@ -524,7 +541,8 @@
 
     <div>
         <label for="playback-speed">
-            Playback speed: {speedPercentage}%
+            {editDraft ? "Editing speed" : "Playback speed"}:
+            {displayedSpeed}%
         </label>
 
         <input
@@ -533,21 +551,21 @@
             min={MIN_SPEED}
             max={MAX_SPEED}
             step="1"
-            value={speedPercentage}
+            value={displayedSpeed}
             oninput={(event) =>
                 setPlaybackSpeed(event.currentTarget.valueAsNumber)}
         />
 
         <button
             type="button"
-            onclick={() => setPlaybackSpeed(speedPercentage - 5)}
+            onclick={() => setPlaybackSpeed(displayedSpeed - 5)}
         >
             −5%
         </button>
 
         <button
             type="button"
-            onclick={() => setPlaybackSpeed(speedPercentage + 5)}
+            onclick={() => setPlaybackSpeed(displayedSpeed + 5)}
         >
             +5%
         </button>
