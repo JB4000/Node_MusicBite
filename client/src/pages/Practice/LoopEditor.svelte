@@ -110,6 +110,36 @@
         return changes;
     }
 
+    function getAdjustedTime(boundary, stepMs) {
+        if (isSavingEdit || !validTimes) {
+            return null;
+        }
+
+        if (boundary === "start") {
+            const next = Math.max(0, startMs + stepMs);
+
+            return next === startMs || next >= endMs ? null : next;
+        }
+
+        const next = Math.min(trackDurationMs, endMs + stepMs);
+
+        return next === endMs || next <= startMs ? null : next;
+    }
+
+    function adjustBoundary(boundary, stepMs) {
+        const adjustedTime = getAdjustedTime(boundary, stepMs);
+
+        if (adjustedTime === null) {
+            return;
+        }
+
+        if (boundary === "start") {
+            editDraft.startTime = formatTimecode(adjustedTime);
+        } else {
+            editDraft.endTime = formatTimecode(adjustedTime);
+        }
+    }
+
     function handleSubmit(event) {
         event.preventDefault();
 
@@ -120,6 +150,19 @@
         saveEditedLoop(changes);
     }
 </script>
+
+{#snippet adjustmentButtons(boundary, steps)}
+    {#each steps as stepMs (stepMs)}
+        <button
+            type="button"
+            disabled={getAdjustedTime(boundary, stepMs) === null}
+            onclick={() => adjustBoundary(boundary, stepMs)}
+            aria-label={`Move ${boundary} ${Math.abs(stepMs)} milliseconds ${stepMs < 0 ? "earlier" : "later"}`}
+        >
+            {stepMs > 0 ? "+" : ""}{stepMs}
+        </button>
+    {/each}
+{/snippet}
 
 <section aria-labelledby="edit-loop-heading">
     <h3 id="edit-loop-heading">Edit loop</h3>
@@ -141,15 +184,22 @@
             {/if}
         </div>
 
+        <p>Adjust boundaries in milliseconds (ms)</p>
+
         <div>
             <label for="edit-loop-start">Start (mm:ss.mmm)</label>
-            <input
-                id="edit-loop-start"
-                type="text"
-                bind:value={editDraft.startTime}
-                onblur={() => (startTouched = true)}
-                disabled={isSavingEdit}
-            />
+
+            <div>
+                <input
+                    id="edit-loop-start"
+                    type="text"
+                    bind:value={editDraft.startTime}
+                    onblur={() => (startTouched = true)}
+                    disabled={isSavingEdit}
+                />
+
+                {@render adjustmentButtons("start", [-100, -10, 10, 100])}
+            </div>
 
             {#if startTouched && startError}
                 <p role="alert">{startError}</p>
@@ -158,13 +208,18 @@
 
         <div>
             <label for="edit-loop-end">End (mm:ss.mmm)</label>
-            <input
-                id="edit-loop-end"
-                type="text"
-                bind:value={editDraft.endTime}
-                onblur={() => (endTouched = true)}
-                disabled={isSavingEdit}
-            />
+
+            <div>
+                <input
+                    id="edit-loop-end"
+                    type="text"
+                    bind:value={editDraft.endTime}
+                    onblur={() => (endTouched = true)}
+                    disabled={isSavingEdit}
+                />
+
+                {@render adjustmentButtons("end", [-100, -10, 10, 100])}
+            </div>
 
             {#if (startTouched || endTouched) && endError}
                 <p role="alert">{endError}</p>
@@ -172,7 +227,7 @@
         </div>
 
         <p>
-            Duration: {durationMs === null ? "—" : formatTimecode(durationMs)}
+            Duration: {durationMs === null ? "-" : formatTimecode(durationMs)}
         </p>
 
         {#if editSaveError}
