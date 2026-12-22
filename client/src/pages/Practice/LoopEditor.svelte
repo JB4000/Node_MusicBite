@@ -5,8 +5,12 @@
 
     let {
         editDraft = $bindable(),
+        originalLoop,
         trackDurationMs,
-        cancelEditingLoop,
+        isSavingEdit,
+        editSaveError,
+        saveEditedLoop,
+        closeLoopEditor,
     } = $props();
 
     let nameInput;
@@ -30,6 +34,16 @@
     );
 
     let durationMs = $derived(validTimes ? endMs - startMs : null);
+
+    let changes = $derived(getChanges());
+
+    let canSave = $derived(
+        !isSavingEdit &&
+            !nameError &&
+            !startError &&
+            !endError &&
+            Object.keys(changes).length > 0,
+    );
 
     onMount(() => {
         nameInput.focus();
@@ -76,55 +90,101 @@
 
         return "";
     }
+
+    function getChanges() {
+        const changes = {};
+        const name = editDraft.name.trim();
+
+        if (name !== originalLoop.name) {
+            changes.name = name;
+        }
+
+        if (startMs !== originalLoop.startTimeMs) {
+            changes.startTimeMs = startMs;
+        }
+
+        if (endMs !== originalLoop.endTimeMs) {
+            changes.endTimeMs = endMs;
+        }
+
+        return changes;
+    }
+
+    function handleSubmit(event) {
+        event.preventDefault();
+
+        if (!canSave) {
+            return;
+        }
+
+        saveEditedLoop(changes);
+    }
 </script>
 
 <section aria-labelledby="edit-loop-heading">
     <h3 id="edit-loop-heading">Edit loop</h3>
 
-    <div>
-        <label for="edit-loop-name">Name</label>
-        <input
-            id="edit-loop-name"
-            type="text"
-            bind:this={nameInput}
-            bind:value={editDraft.name}
-            onblur={() => (nameTouched = true)}
-        />
+    <form onsubmit={handleSubmit}>
+        <div>
+            <label for="edit-loop-name">Name</label>
+            <input
+                id="edit-loop-name"
+                type="text"
+                bind:this={nameInput}
+                bind:value={editDraft.name}
+                onblur={() => (nameTouched = true)}
+                disabled={isSavingEdit}
+            />
 
-        {#if nameTouched && nameError}
-            <p role="alert">{nameError}</p>
+            {#if nameTouched && nameError}
+                <p role="alert">{nameError}</p>
+            {/if}
+        </div>
+
+        <div>
+            <label for="edit-loop-start">Start (mm:ss.mmm)</label>
+            <input
+                id="edit-loop-start"
+                type="text"
+                bind:value={editDraft.startTime}
+                onblur={() => (startTouched = true)}
+                disabled={isSavingEdit}
+            />
+
+            {#if startTouched && startError}
+                <p role="alert">{startError}</p>
+            {/if}
+        </div>
+
+        <div>
+            <label for="edit-loop-end">End (mm:ss.mmm)</label>
+            <input
+                id="edit-loop-end"
+                type="text"
+                bind:value={editDraft.endTime}
+                onblur={() => (endTouched = true)}
+                disabled={isSavingEdit}
+            />
+
+            {#if (startTouched || endTouched) && endError}
+                <p role="alert">{endError}</p>
+            {/if}
+        </div>
+
+        <p>
+            Duration: {durationMs === null ? "—" : formatTimecode(durationMs)}
+        </p>
+
+        {#if editSaveError}
+            <p role="alert">{editSaveError}</p>
         {/if}
-    </div>
 
-    <div>
-        <label for="edit-loop-start">Start (mm:ss.mmm)</label>
-        <input
-            id="edit-loop-start"
-            type="text"
-            bind:value={editDraft.startTime}
-            onblur={() => (startTouched = true)}
-        />
+        <button type="submit" disabled={!canSave}>
+            {isSavingEdit ? "Saving…" : "Save"}
+        </button>
 
-        {#if startTouched && startError}
-            <p role="alert">{startError}</p>
-        {/if}
-    </div>
-
-    <div>
-        <label for="edit-loop-end">End (mm:ss.mmm)</label>
-        <input
-            id="edit-loop-end"
-            type="text"
-            bind:value={editDraft.endTime}
-            onblur={() => (endTouched = true)}
-        />
-
-        {#if (startTouched || endTouched) && endError}
-            <p role="alert">{endError}</p>
-        {/if}
-    </div>
-
-    <p>Duration: {durationMs === null ? "—" : formatTimecode(durationMs)}</p>
-
-    <button type="button" onclick={cancelEditingLoop}>Cancel</button>
+        <button type="button" onclick={closeLoopEditor} disabled={isSavingEdit}>
+            Cancel
+        </button>
+    </form>
 </section>

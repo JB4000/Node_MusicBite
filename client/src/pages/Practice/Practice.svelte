@@ -3,7 +3,12 @@
     import { Link } from "svelte-routing";
     import LoopEditor from "./LoopEditor.svelte";
     import LoopTable from "./LoopTable.svelte";
-    import { fetchGet, fetchPost, fetchDelete } from "../../util/fetch.js";
+    import {
+        fetchGet,
+        fetchPost,
+        fetchPatch,
+        fetchDelete,
+    } from "../../util/fetch.js";
     import {
         scheduleSpeedSave,
         saveLoopSpeed,
@@ -28,6 +33,11 @@
 
     let loops = $state([]);
     let editDraft = $state(null);
+    let originalLoop = $derived(
+        loops.find((loop) => loop.id === editDraft?.id),
+    );
+    let isSavingEdit = $state(false);
+    let editSaveError = $state("");
     let editButton = null;
     let loopToDeleteId = $state(null);
     let isDeletingLoop = $state(false);
@@ -314,11 +324,57 @@
         };
     }
 
-    async function cancelEditingLoop() {
+    async function closeLoopEditor() {
         editDraft = null;
+        editSaveError = "";
+
         await tick();
+
         editButton?.focus();
         editButton = null;
+    }
+
+    async function saveEditedLoop(changes) {
+        if (
+            !originalLoop ||
+            isSavingEdit ||
+            Object.keys(changes).length === 0
+        ) {
+            return;
+        }
+
+        const loop = originalLoop;
+
+        isSavingEdit = true;
+        editSaveError = "";
+
+        try {
+            const result = await fetchPatch(`/api/loops/${loop.id}`, changes);
+
+            const updatedLoop = result.data;
+
+            loop.name = updatedLoop.name;
+            loop.startTimeMs = updatedLoop.startTimeMs;
+            loop.endTimeMs = updatedLoop.endTimeMs;
+
+            loops.sort((a, b) => a.startTimeMs - b.startTimeMs || a.id - b.id);
+
+            await closeLoopEditor();
+        } catch (error) {
+            if (error.status === 401) {
+                authStore.setUnauthenticated();
+            } else if (error.status === 400) {
+                editSaveError = error.message;
+            } else if (error.status === 404) {
+                editSaveError =
+                    "This loop no longer exists. Cancel and reload the page.";
+            } else {
+                editSaveError =
+                    "Could not confirm that the loop was saved. Please try again.";
+            }
+        } finally {
+            isSavingEdit = false;
+        }
     }
 
     function cancelDeleteLoop() {
@@ -501,11 +557,15 @@
         </button>
     </div>
 
-    {#if editDraft}
+    {#if editDraft && originalLoop}
         <LoopEditor
             bind:editDraft
+            {originalLoop}
             trackDurationMs={track.durationMs}
-            {cancelEditingLoop}
+            {isSavingEdit}
+            {editSaveError}
+            {saveEditedLoop}
+            {closeLoopEditor}
         />
     {/if}
 
