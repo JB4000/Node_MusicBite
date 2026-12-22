@@ -502,7 +502,11 @@
     </div>
 
     {#if editDraft}
-        <LoopEditor bind:editDraft {cancelEditingLoop} />
+        <LoopEditor
+            bind:editDraft
+            trackDurationMs={track.durationMs}
+            {cancelEditingLoop}
+        />
     {/if}
 
     <section hidden={editDraft !== null}>
