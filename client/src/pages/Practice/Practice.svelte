@@ -56,6 +56,7 @@
 
     let activeLoopId = $state(null);
     let activeLoop = $derived(loops.find((loop) => loop.id === activeLoopId));
+    let activePreview = $state(null);
     let animationFrameId = null;
 
     let draftLoop = $state({
@@ -260,12 +261,19 @@
     function monitorLoop() {
         animationFrameId = null;
 
-        if (!activeLoop || audioElement.paused || audioElement.seeking) {
+        const range = activePreview ?? activeLoop;
+
+        if (!range || audioElement.paused || audioElement.seeking) {
             return;
         }
 
-        if (getPlaybackPositionMs() >= activeLoop.endTimeMs) {
-            audioElement.currentTime = activeLoop.startTimeMs / 1000;
+        if (getPlaybackPositionMs() >= range.endTimeMs) {
+            if (activePreview) {
+                stopPreview();
+                return;
+            }
+
+            audioElement.currentTime = range.startTimeMs / 1000;
         }
 
         animationFrameId = requestAnimationFrame(monitorLoop);
@@ -274,7 +282,11 @@
     function startLoopMonitoring() {
         stopLoopMonitoring();
 
-        if (activeLoop && !audioElement.paused) {
+        if (
+            (activePreview || activeLoop) &&
+            !audioElement.paused &&
+            !audioElement.seeking
+        ) {
             animationFrameId = requestAnimationFrame(monitorLoop);
         }
     }
@@ -314,6 +326,64 @@
         audioElement.pause();
     }
 
+    function stopPreview() {
+        if (!activePreview) {
+            return;
+        }
+
+        stopLoopMonitoring();
+        activePreview = null;
+        audioElement.pause();
+    }
+
+    async function playPreview(startTimeMs, endTimeMs) {
+        if (
+            !editDraft ||
+            isSavingEdit ||
+            !Number.isSafeInteger(startTimeMs) ||
+            !Number.isSafeInteger(endTimeMs) ||
+            startTimeMs < 0 ||
+            endTimeMs <= startTimeMs ||
+            endTimeMs > track.durationMs
+        ) {
+            return;
+        }
+
+        stopPreview();
+        deactivateLoop();
+
+        activePreview = {
+            startTimeMs,
+            endTimeMs,
+        };
+
+        const preview = activePreview;
+
+        playbackErrorMessage = "";
+
+        try {
+            setPlaybackSpeed(editDraft.speedPercentage);
+
+            audioElement.currentTime = startTimeMs / 1000;
+
+            await audioElement.play();
+
+            if (activePreview === preview) {
+                startLoopMonitoring();
+            }
+        } catch (error) {
+            if (activePreview !== preview) {
+                return;
+            }
+
+            stopPreview();
+
+            if (error.name !== "AbortError") {
+                playbackErrorMessage = "The preview could not be played.";
+            }
+        }
+    }
+
     function startEditingLoop(loop, button) {
         if (
             editDraft ||
@@ -338,6 +408,7 @@
     }
 
     async function closeLoopEditor() {
+        stopPreview();
         audioElement.pause();
 
         editDraft = null;
@@ -359,6 +430,8 @@
         ) {
             return;
         }
+
+        stopPreview();
 
         const loop = originalLoop;
 
@@ -443,18 +516,35 @@
         }
     }
 
+    function handleAudioPause() {
+        if (!audioElement.paused) {
+            return;
+        }
+
+        stopLoopMonitoring();
+
+        if (!audioElement.seeking) {
+            activePreview = null;
+        }
+    }
+
     function handleSeeked() {
-        if (!activeLoop) {
+        const range = activePreview ?? activeLoop;
+
+        if (!range || audioElement.seeking) {
             return;
         }
 
         const positionMs = getPlaybackPositionMs();
 
-        if (
-            positionMs < activeLoop.startTimeMs ||
-            positionMs >= activeLoop.endTimeMs
-        ) {
-            deactivateLoop();
+        if (positionMs < range.startTimeMs || positionMs >= range.endTimeMs) {
+            if (activePreview) {
+                stopLoopMonitoring();
+                activePreview = null;
+            } else {
+                deactivateLoop();
+            }
+
             return;
         }
 
@@ -462,7 +552,16 @@
     }
 
     function handleAudioEnded() {
-        if (activeLoop && audioElement.ended) {
+        if (!audioElement.ended) {
+            return;
+        }
+
+        if (activePreview) {
+            stopPreview();
+            return;
+        }
+
+        if (activeLoop) {
             playLoop(activeLoop);
         }
     }
@@ -470,12 +569,14 @@
     function handleAudioError() {
         stopLoopMonitoring();
         activeLoopId = null;
+        activePreview = null;
         playbackErrorMessage = "The audio could not be loaded or played.";
     }
 
     onDestroy(() => {
         stopLoopMonitoring();
         activeLoopId = null;
+        activePreview = null;
         audioElement?.pause();
 
         loops.forEach((loop) => {
@@ -532,7 +633,7 @@
         preload="metadata"
         onratechange={handleRateChange}
         onplaying={startLoopMonitoring}
-        onpause={stopLoopMonitoring}
+        onpause={handleAudioPause}
         onseeking={stopLoopMonitoring}
         onseeked={handleSeeked}
         onended={handleAudioEnded}
@@ -584,6 +685,9 @@
             {editSaveError}
             {saveEditedLoop}
             {closeLoopEditor}
+            {playPreview}
+            {stopPreview}
+            isPreviewing={activePreview !== null}
         />
     {/if}
 

@@ -11,6 +11,9 @@
         editSaveError,
         saveEditedLoop,
         closeLoopEditor,
+        playPreview,
+        stopPreview,
+        isPreviewing,
     } = $props();
 
     let nameInput;
@@ -133,6 +136,8 @@
             return;
         }
 
+        stopPreview();
+
         if (boundary === "start") {
             editDraft.startTime = formatTimecode(adjustedTime);
         } else {
@@ -194,6 +199,7 @@
                     id="edit-loop-start"
                     type="text"
                     bind:value={editDraft.startTime}
+                    oninput={stopPreview}
                     onblur={() => (startTouched = true)}
                     disabled={isSavingEdit}
                 />
@@ -214,6 +220,7 @@
                     id="edit-loop-end"
                     type="text"
                     bind:value={editDraft.endTime}
+                    oninput={stopPreview}
                     onblur={() => (endTouched = true)}
                     disabled={isSavingEdit}
                 />
@@ -229,6 +236,24 @@
         <p>
             Duration: {durationMs === null ? "-" : formatTimecode(durationMs)}
         </p>
+
+        <div>
+            <button
+                type="button"
+                disabled={!validTimes || isSavingEdit}
+                onclick={() => playPreview(startMs, endMs)}
+            >
+                Full loop
+            </button>
+
+            <button
+                type="button"
+                disabled={!isPreviewing}
+                onclick={stopPreview}
+            >
+                Stop
+            </button>
+        </div>
 
         {#if editSaveError}
             <p role="alert">{editSaveError}</p>
