@@ -16,6 +16,8 @@
         isPreviewing,
     } = $props();
 
+    const PREVIEW_MS = 1000;
+
     let nameInput;
 
     let nameTouched = $state(false);
@@ -145,6 +147,29 @@
         }
     }
 
+    function previewBoundary(boundary, mode) {
+        if (!validTimes || isSavingEdit) {
+            return;
+        }
+
+        if (mode === "inside") {
+            if (boundary === "start") {
+                playPreview(startMs, Math.min(startMs + PREVIEW_MS, endMs));
+            } else {
+                playPreview(Math.max(endMs - PREVIEW_MS, startMs), endMs);
+            }
+
+            return;
+        }
+
+        const positionMs = boundary === "start" ? startMs : endMs;
+
+        playPreview(
+            Math.max(0, positionMs - PREVIEW_MS),
+            Math.min(trackDurationMs, positionMs + PREVIEW_MS),
+        );
+    }
+
     function handleSubmit(event) {
         event.preventDefault();
 
@@ -236,6 +261,48 @@
         <p>
             Duration: {durationMs === null ? "-" : formatTimecode(durationMs)}
         </p>
+
+        <p>
+            Duration: {durationMs === null ? "-" : formatTimecode(durationMs)}
+        </p>
+
+        <h4>Preview</h4>
+
+        <div>
+            <button
+                type="button"
+                disabled={!validTimes || isSavingEdit}
+                onclick={() => previewBoundary("start", "inside")}
+            >
+                Inside start
+            </button>
+
+            <button
+                type="button"
+                disabled={!validTimes || isSavingEdit}
+                onclick={() => previewBoundary("start", "across")}
+            >
+                Across start
+            </button>
+        </div>
+
+        <div>
+            <button
+                type="button"
+                disabled={!validTimes || isSavingEdit}
+                onclick={() => previewBoundary("end", "inside")}
+            >
+                Inside end
+            </button>
+
+            <button
+                type="button"
+                disabled={!validTimes || isSavingEdit}
+                onclick={() => previewBoundary("end", "across")}
+            >
+                Across end
+            </button>
+        </div>
 
         <div>
             <button
