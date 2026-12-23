@@ -5,6 +5,7 @@
 
     let {
         editDraft = $bindable(),
+        autoPreview = $bindable(),
         originalLoop,
         trackDurationMs,
         isSavingEdit,
@@ -145,6 +146,10 @@
         } else {
             editDraft.endTime = formatTimecode(adjustedTime);
         }
+
+        if (autoPreview) {
+            previewBoundary(boundary, "inside");
+        }
     }
 
     function previewBoundary(boundary, mode) {
@@ -212,6 +217,17 @@
             {#if nameTouched && nameError}
                 <p role="alert">{nameError}</p>
             {/if}
+        </div>
+
+        <div>
+            <label>
+                <input
+                    type="checkbox"
+                    bind:checked={autoPreview}
+                    disabled={isSavingEdit}
+                />
+                Automatically preview boundary adjustments
+            </label>
         </div>
 
         <p>Adjust boundaries in milliseconds (ms)</p>

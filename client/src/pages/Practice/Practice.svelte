@@ -33,6 +33,7 @@
 
     let loops = $state([]);
     let editDraft = $state(null);
+    let autoPreview = $state(true);
 
     let displayedSpeed = $derived(
         editDraft ? editDraft.speedPercentage : speedPercentage,
@@ -679,6 +680,7 @@
     {#if editDraft && originalLoop}
         <LoopEditor
             bind:editDraft
+            bind:autoPreview
             {originalLoop}
             trackDurationMs={track.durationMs}
             {isSavingEdit}
