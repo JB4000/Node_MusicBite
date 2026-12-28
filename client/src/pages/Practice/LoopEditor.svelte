@@ -19,7 +19,18 @@
 
     const PREVIEW_MS = 1000;
 
-    let nameInput;
+    const boundaryKeys = {
+        q: ["start", -100],
+        w: ["start", -10],
+        e: ["start", 10],
+        r: ["start", 100],
+        a: ["end", -100],
+        s: ["end", -10],
+        d: ["end", 10],
+        f: ["end", 100],
+    };
+
+    let editor;
 
     let nameTouched = $state(false);
     let startTouched = $state(false);
@@ -52,7 +63,7 @@
     );
 
     onMount(() => {
-        nameInput.focus();
+        editor.focus();
     });
 
     function validateName() {
@@ -175,6 +186,42 @@
         );
     }
 
+    function handleKeydown(event) {
+        if (
+            isSavingEdit ||
+            event.defaultPrevented ||
+            event.isComposing ||
+            event.ctrlKey ||
+            event.altKey ||
+            event.metaKey ||
+            event.shiftKey
+        ) {
+            return;
+        }
+
+        const target = event.target;
+
+        if (
+            !(target instanceof HTMLElement) ||
+            target.isContentEditable ||
+            target.closest('input[type="text"], textarea, select, audio')
+        ) {
+            return;
+        }
+
+        const adjustment = boundaryKeys[event.key.toLowerCase()];
+
+        if (!adjustment) {
+            return;
+        }
+
+        event.preventDefault();
+
+        const [boundary, stepMs] = adjustment;
+
+        adjustBoundary(boundary, stepMs);
+    }
+
     function handleSubmit(event) {
         event.preventDefault();
 
@@ -185,6 +232,8 @@
         saveEditedLoop(changes);
     }
 </script>
+
+<svelte:window onkeydown={handleKeydown} />
 
 {#snippet adjustmentButtons(boundary, steps)}
     {#each steps as stepMs (stepMs)}
@@ -199,7 +248,7 @@
     {/each}
 {/snippet}
 
-<section aria-labelledby="edit-loop-heading">
+<section aria-labelledby="edit-loop-heading" bind:this={editor} tabindex="-1">
     <h3 id="edit-loop-heading">Edit loop</h3>
 
     <form onsubmit={handleSubmit}>
@@ -208,7 +257,6 @@
             <input
                 id="edit-loop-name"
                 type="text"
-                bind:this={nameInput}
                 bind:value={editDraft.name}
                 onblur={() => (nameTouched = true)}
                 disabled={isSavingEdit}
